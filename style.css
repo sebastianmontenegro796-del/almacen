@@ -524,3 +524,11 @@ header.top .tabs button.btn-central svg.ico{width:30px;height:30px;fill:currentC
 .es-plano{position:relative;width:100%;margin:0}
 .es-plano .shelf{font:inherit;color:inherit;padding:1px;display:flex;align-items:center;justify-content:center}
 .dlg-esmapa .actions{position:sticky;bottom:-12px;background:var(--card);padding:10px 0 4px;margin-bottom:-4px;z-index:2}
+.es-modo{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--border);border-radius:12px;overflow:hidden;margin:6px 0 10px}
+.es-modo button{font:inherit;font-size:1.05rem;font-weight:600;padding:14px 6px;border:0;background:var(--card);color:var(--muted);cursor:pointer}
+.es-modo button.on[data-modo="meter"]{background:var(--ok-soft);color:var(--ok)}
+.es-modo button.on[data-modo="sacar"]{background:var(--warn-soft);color:var(--warn)}
+.es-modo-tag{margin:0 0 4px;font-weight:700;font-size:.85rem;color:var(--ok)}
+.es-sacar .es-modo-tag{color:var(--warn)}
+.es-sacar #esAbrir,.es-sacar #esGuardar{background:var(--warn);border-color:var(--warn);color:#fff}
+.es-hecho.sale{border-left:4px solid var(--warn)}

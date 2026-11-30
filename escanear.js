@@ -18,21 +18,26 @@
   vista.id = 'view-escanear'; vista.className = 'view';
   vista.innerHTML = `
    <div class="cr" id="esInicio">
-    <h2 class="cr-tit">📷 Escanear y meter</h2>
-    <p class="muted cr-sub">Escanea el código de una caja o de un palé. Si es nuevo, dices qué es y se guarda.</p>
+    <h2 class="cr-tit">📷 Escanear</h2>
+    <div class="es-modo" role="group" aria-label="Meter o sacar">
+      <button type="button" data-modo="meter" class="on">➕ Meter</button>
+      <button type="button" data-modo="sacar">➖ Sacar</button>
+    </div>
+    <p class="muted cr-sub" id="esAyuda"></p>
     <button type="button" class="btn primary es-gordo" id="esAbrir">📷 Escanear código</button>
-    <h3 class="es-sub" id="esHoyTit" hidden>Metido ahora</h3>
+    <h3 class="es-sub" id="esHoyTit" hidden>Hecho ahora</h3>
     <div id="esHoy" class="es-hoy"></div>
    </div>
 
    <div class="cr" id="esFicha" hidden>
+    <p class="es-modo-tag" id="esModoTag"></p>
     <p class="es-cod muted" id="esCod"></p>
     <div id="esConocido" hidden>
       <h2 class="es-nombre" id="esNombreTxt"></h2>
       <p class="muted" id="esStock"></p>
     </div>
     <div id="esNuevo" hidden>
-      <h2 class="cr-tit">Producto nuevo</h2>
+      <h2 class="cr-tit" id="esNuevoTit">Producto nuevo</h2>
       <button type="button" class="es-mic" id="esMic" aria-label="Decir qué es">
         <span class="es-mic-ic">🎤</span><span id="esMicTxt">Toca y di qué es</span>
       </button>
@@ -58,7 +63,7 @@
       </label>
     </div>
 
-    <div class="es-ubic">
+    <div class="es-ubic" id="esUbicBox">
       <span>Ubicación <small class="muted">(opcional)</small></span>
       <button type="button" class="btn es-ubic-btn" id="esUbicBtn">📍 <span id="esUbicTxt">Elegir en el mapa</span></button>
     </div>
@@ -104,7 +109,27 @@
   let actual = null;        // {codigo, producto, cajas_pale, catalogo}
   let elegido = null;       // producto existente al que se vincula un código nuevo
   let productos = null, ubicaciones = null;
-  const hechos = [];        // lo metido en esta sesión
+  const hechos = [];        // lo metido / sacado en esta sesión
+  let modo = 'meter';       // 'meter' o 'sacar'
+  try { if (localStorage.getItem('seba_esc_modo') === 'sacar') modo = 'sacar'; } catch {}
+  const sacando = () => modo === 'sacar';
+  function pintarModo() {
+    document.querySelectorAll('.es-modo [data-modo]').forEach(b => b.classList.toggle('on', b.dataset.modo === modo));
+    vista.classList.toggle('es-sacar', sacando());
+    $('#esAyuda').textContent = sacando()
+      ? 'Escanea lo que sale del almacén y elige cuánto. Se resta del stock.'
+      : 'Escanea el código de una caja o de un palé. Si es nuevo, dices qué es y se guarda.';
+    $('#esModoTag').textContent = sacando() ? '➖ Sacando del almacén' : '➕ Metiendo en el almacén';
+    $('#esCantTit').textContent = sacando() ? '¿Cuánto sacas?' : '¿Cuánto metes?';
+    $('#esGuardar').textContent = sacando() ? '✔ Sacar' : '✔ Meter';
+    $('#esUbicBox').hidden = sacando();
+  }
+  document.querySelector('.es-modo').addEventListener('click', e => {
+    const b = e.target.closest('[data-modo]'); if (!b) return;
+    modo = b.dataset.modo;
+    try { localStorage.setItem('seba_esc_modo', modo); } catch {}
+    pintarModo();
+  });
 
   async function cargarListas() {
     if (!ubicaciones) { try { ubicaciones = await api('ubicaciones'); } catch { ubicaciones = null; } }
@@ -163,13 +188,13 @@
     const txt = $('#esNombre').value.trim();
     const box = $('#esParecidos');
     if (elegido) {
-      box.innerHTML = `<div class="es-elegido">Se sumará a <b>${esc(elegido.nombre)}</b> (${esc(cantUd(elegido.cantidad, elegido.unidad))}${elegido.ubicacion ? ' · ' + esc(elegido.ubicacion) : ''})
+      box.innerHTML = `<div class="es-elegido">${sacando() ? 'Se sacará de' : 'Se sumará a'} <b>${esc(elegido.nombre)}</b> (${esc(cantUd(elegido.cantidad, elegido.unidad))}${elegido.ubicacion ? ' · ' + esc(elegido.ubicacion) : ''})
         <button type="button" class="btn sm link" id="esDesvincular">No, es otro</button></div>`;
       return;
     }
     if (!txt || !productos) { box.innerHTML = ''; return; }
     const cand = productos.map(p => ({p, s: parecido(txt, p)})).filter(x => x.s >= 0.45).sort((a, b) => b.s - a.s).slice(0, 4);
-    box.innerHTML = cand.length ? `<p class="es-et">¿Ya lo tienes? Toca para sumarlo ahí:</p>` +
+    box.innerHTML = cand.length ? `<p class="es-et">${sacando() ? '¿Cuál es? Toca para sacarlo de ahí:' : '¿Ya lo tienes? Toca para sumarlo ahí:'}</p>` +
       cand.map(({p}) => `<button type="button" class="es-chip" data-pid="${p.id}">${esc(p.nombre)}<small>${esc(cantUd(p.cantidad, p.unidad))}${p.ubicacion ? ' · ' + esc(p.ubicacion) : ''}</small></button>`).join('') : '';
   }
   $('#esParecidos').addEventListener('click', e => {
@@ -263,14 +288,17 @@
       ponerUbic(p.ubicacion || '');
     } else {
       $('#esNombre').value = '';
+      $('#esNuevoTit').textContent = sacando() ? 'Código sin registrar: ¿qué producto es?' : 'Producto nuevo';
       ponerUbic('');
       $('#esCatalogo').innerHTML = r.catalogo
         ? `<button type="button" class="es-chip" id="esUsarCat">Usar «${esc(r.catalogo)}»<small>del catálogo de tienda</small></button>` : '';
       micTexto('Toca y di qué es');
       pintarParecidos();
     }
+    pintarModo();
     pintarUnidad();
     paso('ficha');
+    if (p && sacando() && num(p.cantidad) <= 0) $('#esErr').textContent = 'De este producto no queda nada en el almacén.';
     if (!p) setTimeout(escuchar, 250);   // código nuevo: empieza a escuchar solo
   }
   $('#esCatalogo').addEventListener('click', e => {
@@ -283,33 +311,37 @@
     const err = $('#esErr'); err.textContent = '';
     if (!actual) return;
     const cant = num($('#esCant').value);
-    if (cant <= 0) { err.textContent = 'Pon cuántas metes.'; return; }
+    if (cant <= 0) { err.textContent = sacando() ? 'Pon cuántas sacas.' : 'Pon cuántas metes.'; return; }
     const destino = productoDestino();
     const nombre = $('#esNombre').value.trim();
+    if (sacando() && !destino) { err.textContent = 'Toca qué producto es (di su nombre para que salga).'; return; }
     if (!destino && !nombre) { err.textContent = 'Di o escribe qué producto es.'; return; }
+    if (sacando() && cant > num(destino.cantidad)) { err.textContent = `No hay tanto: solo quedan ${cantUd(destino.cantidad, destino.unidad)}.`; return; }
+    const tipo = sacando() ? 'SALIDA' : 'ENTRADA';
     const b = $('#esGuardar'); b.disabled = true; b.textContent = 'Guardando…';
     try {
       const r = await api('escaneo_guardar', {}, {
-        codigo: actual.codigo, producto_id: destino ? destino.id : 0, nombre,
-        cantidad: cant, ubicacion: ubicElegida || null,
+        codigo: actual.codigo, producto_id: destino ? destino.id : 0, nombre, tipo,
+        cantidad: cant, ubicacion: sacando() ? null : (ubicElegida || null),
         cajas_pale: $('#esPaleLbl').hidden ? null : ($('#esCajasPale').value.trim() || null),
       });
       productos = null;   // el stock ha cambiado: recargar la lista la próxima vez
       const pr = r.producto;
-      hechos.unshift({nombre: pr.nombre, mas: cantUd(cant, pr.unidad), total: cantUd(pr.cantidad, pr.unidad), ubic: pr.ubicacion, nuevo: !destino});
+      const signo = tipo === 'SALIDA' ? '−' : '+';
+      hechos.unshift({nombre: pr.nombre, mas: signo + cantUd(cant, pr.unidad), total: cantUd(pr.cantidad, pr.unidad), ubic: pr.ubicacion, nuevo: !destino, sale: tipo === 'SALIDA'});
       pintarHechos();
-      toast(`${destino ? 'Sumado' : 'Creado'}: ${pr.nombre} +${fmt(cant)}`);
+      toast(`${tipo === 'SALIDA' ? 'Sacado' : destino ? 'Sumado' : 'Creado'}: ${pr.nombre} ${signo}${fmt(cant)}`);
       actual = null;
       paso('inicio');
       abrirCamara();   // seguir escaneando
     } catch (e) { err.textContent = e.message; }
-    finally { b.disabled = false; b.textContent = '✔ Meter'; }
+    finally { b.disabled = false; pintarModo(); }
   };
   function pintarHechos() {
     $('#esHoyTit').hidden = !hechos.length;
     $('#esHoy').innerHTML = hechos.slice(0, 30).map(h => `
-      <div class="es-hecho"><b>${esc(h.nombre)}</b>${h.nuevo ? ' <span class="es-nuevo">nuevo</span>' : ''}
-        <small class="muted">+${esc(h.mas)} · ahora ${esc(h.total)}${h.ubic ? ' · ' + esc(h.ubic) : ''}</small></div>`).join('');
+      <div class="es-hecho${h.sale ? ' sale' : ''}"><b>${esc(h.nombre)}</b>${h.nuevo ? ' <span class="es-nuevo">nuevo</span>' : ''}
+        <small class="muted">${esc(h.mas)} · ahora ${esc(h.total)}${h.ubic ? ' · ' + esc(h.ubic) : ''}</small></div>`).join('');
   }
 
   /* ---------- Cámara ---------- */
@@ -408,6 +440,8 @@
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden && $('#dlgEsCam').open) $('#dlgEsCam').close(); });
 
-  window.abrirEscanear = () => { showView('escanear'); paso('inicio'); pintarHechos(); cargarListas(); abrirCamara(); };
+  pintarModo();
+  // Se abre en la pantalla de inicio para poder elegir Meter o Sacar antes de escanear
+  window.abrirEscanear = () => { showView('escanear'); pintarModo(); paso('inicio'); pintarHechos(); cargarListas(); };
   window._esMostrarCodigo = mostrarCodigo;   // para pruebas
 })();
