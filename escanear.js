@@ -58,9 +58,10 @@
       </label>
     </div>
 
-    <label class="es-ubic">Ubicación <small class="muted">(opcional)</small>
-      <select id="esUbic"><option value="">— Sin ubicación —</option></select>
-    </label>
+    <div class="es-ubic">
+      <span>Ubicación <small class="muted">(opcional)</small></span>
+      <button type="button" class="btn es-ubic-btn" id="esUbicBtn">📍 <span id="esUbicTxt">Elegir en el mapa</span></button>
+    </div>
 
     <p class="error" id="esErr"></p>
     <div class="cr-fila cr-pie">
@@ -84,8 +85,18 @@
       <button type="submit" class="btn">Seguir</button>
     </form>
     <div class="actions"><span class="spacer"></span><button type="button" class="btn" id="esCamCerrar">Cerrar</button></div>
+  </dialog>
+  <dialog id="dlgEsMapa" class="dlg-esmapa">
+    <h2>¿Dónde lo dejas?</h2>
+    <p class="muted es-mapa-ayuda">Toca el sitio en el plano.</p>
+    <div class="plan es-plano" id="esPlano"></div>
+    <div class="actions">
+      <button type="button" class="btn" id="esMapaSin">Sin ubicación</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" id="esMapaCerrar">Cerrar</button>
+    </div>
   </dialog>`;
-  document.body.appendChild(dlg.firstElementChild);
+  while (dlg.firstElementChild) document.body.appendChild(dlg.firstElementChild);
 
   const paso = n => { $('#esInicio').hidden = n !== 'inicio'; $('#esFicha').hidden = n !== 'ficha'; window.scrollTo({top: 0}); };
 
@@ -96,15 +107,47 @@
   const hechos = [];        // lo metido en esta sesión
 
   async function cargarListas() {
-    if (!ubicaciones) {
-      try {
-        ubicaciones = await api('ubicaciones');
-        $('#esUbic').innerHTML = '<option value="">— Sin ubicación —</option>' +
-          ubicaciones.map(u => `<option value="${esc(u.codigo)}">${esc(u.codigo)} · ${esc(u.etiqueta)}</option>`).join('');
-      } catch { ubicaciones = null; }
-    }
+    if (!ubicaciones) { try { ubicaciones = await api('ubicaciones'); } catch { ubicaciones = null; } }
     if (!productos) { try { productos = await api('productos'); } catch { productos = []; } }
   }
+
+  /* ---------- Ubicación: se elige tocando el plano ---------- */
+  let ubicElegida = '';
+  function ponerUbic(c) {
+    ubicElegida = c || '';
+    const u = ubicaciones && ubicaciones.find(x => x.codigo === ubicElegida);
+    $('#esUbicTxt').textContent = ubicElegida ? `${ubicElegida}${u ? ' · ' + u.etiqueta : ''}` : 'Elegir en el mapa';
+    $('#esUbicBtn').classList.toggle('on', !!ubicElegida);
+  }
+  async function abrirMapa() {
+    if (!ubicaciones) await cargarListas();
+    if (!ubicaciones) { toast('No se pudo cargar el mapa'); return; }
+    const plano = $('#esPlano');
+    if (typeof decoPlano === 'function') decoPlano(plano);
+    plano.querySelectorAll('.shelf').forEach(e => e.remove());
+    for (const u of ubicaciones) {
+      const d = document.createElement('button');
+      d.type = 'button';
+      d.className = 'shelf' + (u.vertical ? ' vertical' : '') + (u.num_productos ? ' ocupado' : '') + (u.codigo === ubicElegida ? ' sel' : '');
+      d.dataset.codigo = u.codigo;
+      d.title = u.etiqueta;
+      Object.assign(d.style, {left: u.pos_left + '%', top: u.pos_top + '%', width: u.pos_w + '%', height: u.pos_h + '%'});
+      d.innerHTML = `<h3>${esc(u.codigo)}</h3>`;
+      plano.appendChild(d);
+    }
+    $('#dlgEsMapa').showModal();
+    const sel = plano.querySelector('.shelf.sel');
+    if (sel) sel.scrollIntoView({block: 'center'});
+  }
+  $('#esUbicBtn').onclick = abrirMapa;
+  $('#esPlano').addEventListener('click', e => {
+    const s = e.target.closest('.shelf'); if (!s) return;
+    ponerUbic(s.dataset.codigo);
+    if (navigator.vibrate) navigator.vibrate(30);
+    $('#dlgEsMapa').close();
+  });
+  $('#esMapaSin').onclick = () => { ponerUbic(''); $('#dlgEsMapa').close(); };
+  $('#esMapaCerrar').onclick = () => $('#dlgEsMapa').close();
 
   /* ---------- Parecidos (para no duplicar productos) ---------- */
   const fichas = t => norm(t).split(/[^a-z0-9ñ]+/).filter(x => x.length >= 2 || /\d/.test(x));
@@ -133,7 +176,7 @@
     if (e.target.closest('#esDesvincular')) { elegido = null; pintarUnidad(); pintarParecidos(); return; }
     const b = e.target.closest('[data-pid]'); if (!b) return;
     elegido = productos.find(p => p.id == b.dataset.pid) || null;
-    if (elegido) { $('#esUbic').value = elegido.ubicacion || $('#esUbic').value; }
+    if (elegido && elegido.ubicacion) ponerUbic(elegido.ubicacion);
     pintarUnidad(); pintarParecidos();
   });
   $('#esNombre').addEventListener('input', pintarParecidos);
@@ -217,10 +260,10 @@
     if (p) {
       $('#esNombreTxt').textContent = p.nombre;
       $('#esStock').textContent = `Hay ${cantUd(p.cantidad, p.unidad)}${p.ubicacion ? ' · ' + p.ubicacion + (p.ubicacion_etiqueta ? ' (' + p.ubicacion_etiqueta + ')' : '') : ' · sin ubicación'}`;
-      $('#esUbic').value = p.ubicacion || '';
+      ponerUbic(p.ubicacion || '');
     } else {
       $('#esNombre').value = '';
-      $('#esUbic').value = '';
+      ponerUbic('');
       $('#esCatalogo').innerHTML = r.catalogo
         ? `<button type="button" class="es-chip" id="esUsarCat">Usar «${esc(r.catalogo)}»<small>del catálogo de tienda</small></button>` : '';
       micTexto('Toca y di qué es');
@@ -248,7 +291,7 @@
     try {
       const r = await api('escaneo_guardar', {}, {
         codigo: actual.codigo, producto_id: destino ? destino.id : 0, nombre,
-        cantidad: cant, ubicacion: $('#esUbic').value || null,
+        cantidad: cant, ubicacion: ubicElegida || null,
         cajas_pale: $('#esPaleLbl').hidden ? null : ($('#esCajasPale').value.trim() || null),
       });
       productos = null;   // el stock ha cambiado: recargar la lista la próxima vez

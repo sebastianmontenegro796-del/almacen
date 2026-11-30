@@ -516,3 +516,11 @@ header.top .tabs button.btn-central svg.ico{width:30px;height:30px;fill:currentC
 .es-paso input{width:80px;text-align:center;font-size:1.2rem}
 .es-pale-lbl,.es-ubic{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--muted);margin-top:10px}
 .es-pale-lbl input,.es-ubic select{width:100%;box-sizing:border-box;color:var(--text)}
+.es-ubic-btn{width:100%;text-align:left;padding:14px 12px;font-size:1rem;color:var(--text)}
+.es-ubic-btn.on{border-color:var(--accent);background:var(--accent-soft)}
+.dlg-esmapa{width:min(760px,calc(100vw - 16px));max-width:none;padding:12px}
+.dlg-esmapa h2{margin:0 0 2px}
+.es-mapa-ayuda{margin:0 0 8px;font-size:.85rem}
+.es-plano{position:relative;width:100%;margin:0}
+.es-plano .shelf{font:inherit;color:inherit;padding:1px;display:flex;align-items:center;justify-content:center}
+.dlg-esmapa .actions{position:sticky;bottom:-12px;background:var(--card);padding:10px 0 4px;margin-bottom:-4px;z-index:2}
