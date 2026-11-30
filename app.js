@@ -46,11 +46,10 @@ const ls = {
 /* ---------- Color de la app (tema) ---------- */
 const TEMAS = [
   {id: 'verde', nombre: 'Verde'},
-  {id: 'vino', nombre: 'Vino tinto'},
-  {id: 'terracota', nombre: 'Terracota'},
-  {id: 'esmeralda', nombre: 'Esmeralda'},
   {id: 'mono', nombre: 'Mono industrial'},
 ];
+// Si el móvil tenía guardado un color que ya no existe (vino, terracota, esmeralda), vuelve a Verde
+if (!TEMAS.some(t => t.id === ls.get('seba_tema'))) ls.set('seba_tema', 'verde');
 function aplicarTema(id) {
   if (id) document.documentElement.setAttribute('data-theme', id);
   else document.documentElement.removeAttribute('data-theme');

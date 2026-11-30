@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
@@ -9,10 +9,10 @@
 <meta name="apple-mobile-web-app-title" content="Almacén MT">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Almacén MT</title>
-<link rel="manifest" href="manifest.webmanifest?v=7">
+<link rel="manifest" href="manifest.webmanifest?v=8">
 <link rel="icon" href="icono-perro-192.png">
 <link rel="apple-touch-icon" href="icono-perro-apple.png">
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
 
@@ -68,9 +68,17 @@
           <span class="acc-ic"><svg class="ico" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/></svg></span>
           Catálogo<small>Fotos de productos</small>
         </button>
+        <button type="button" class="acceso acceso-ancho" id="irEscanear">
+          <span class="acc-ic"><svg class="ico" viewBox="0 0 24 24"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3"/><path d="M7 8v8M10 8v8M13 8v8M16 8v8"/></svg></span>
+          Escanear y meter<small>Lee el código de barras de la caja o el palé y lo suma al almacén</small>
+        </button>
         <button type="button" class="acceso acceso-ancho" id="irBuscar">
           <span class="acc-ic"><svg class="ico" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8M8 10.5h5M10.5 8v5"/></svg></span>
           ¿Qué hay y dónde?<small>Pega lo que te falta y te dice en qué ubicación está</small>
+        </button>
+        <button type="button" class="acceso acceso-ancho" id="irFacturas">
+          <span class="acc-ic"><svg class="ico" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L7 21l-1-.8z"/><path d="M15 3v4h4M9 10h6M9 13h6M9 16h4"/></svg></span>
+          Facturas<small>Pega la factura desde Google Lens: la ordena por tipo, fecha y precio</small>
         </button>
       </div>
     </section>
@@ -219,10 +227,12 @@
 <script src="config.js"></script>
 <script src="almacen-layout.js?v=4"></script>
 <script src="mapa3d.js?v=6"></script>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=19"></script>
 <script src="catalogo.js?v=1"></script>
 <script src="cargarapida.js?v=5"></script>
 <script src="buscalista.js?v=2"></script>
+<script src="facturas.js?v=2"></script>
+<script src="escanear.js?v=1"></script>
 <script>
   // Barra de abajo: ⚡ Carga como botón redondo del centro; Mapa y Catálogo se abren desde Inicio
   (function () {
@@ -236,6 +246,8 @@
     document.getElementById('irMapa').onclick = () => showView('mapa');
     document.getElementById('irCatalogo').onclick = () => cat && cat.click();
     document.getElementById('irBuscar').onclick = () => window.abrirBuscarLista && abrirBuscarLista();
+    document.getElementById('irFacturas').onclick = () => window.abrirFacturas && abrirFacturas();
+    document.getElementById('irEscanear').onclick = () => window.abrirEscanear && abrirEscanear();
   })();
 </script>
 </body>

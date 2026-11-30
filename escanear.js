@@ -1,0 +1,370 @@
+'use strict';
+/* =========================================================
+   Escanear — meter stock leyendo el código de barras.
+   - Código nuevo: dices por voz qué es (p. ej. "chuches fresas Haribo"),
+     eliges cuántas cajas y, si quieres, la ubicación. Se crea el producto.
+   - Código conocido: sale el producto y eliges 1 caja, varias o un palé
+     entero (la app recuerda cuántas cajas trae el palé de ese producto).
+   Usa api(), toast(), esc(), fmt(), cantUd(), unidadNorm(), $ y showView() de app.js.
+   ========================================================= */
+(function () {
+  const ZXING_URL = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+  const Reconocer = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const num = v => { const n = Number(String(v ?? '').replace(',', '.')); return isNaN(n) ? 0 : n; };
+
+  /* ---------- Pantalla ---------- */
+  const vista = document.createElement('section');
+  vista.id = 'view-escanear'; vista.className = 'view';
+  vista.innerHTML = `
+   <div class="cr" id="esInicio">
+    <h2 class="cr-tit">📷 Escanear y meter</h2>
+    <p class="muted cr-sub">Escanea el código de una caja o de un palé. Si es nuevo, dices qué es y se guarda.</p>
+    <button type="button" class="btn primary es-gordo" id="esAbrir">📷 Escanear código</button>
+    <h3 class="es-sub" id="esHoyTit" hidden>Metido ahora</h3>
+    <div id="esHoy" class="es-hoy"></div>
+   </div>
+
+   <div class="cr" id="esFicha" hidden>
+    <p class="es-cod muted" id="esCod"></p>
+    <div id="esConocido" hidden>
+      <h2 class="es-nombre" id="esNombreTxt"></h2>
+      <p class="muted" id="esStock"></p>
+    </div>
+    <div id="esNuevo" hidden>
+      <h2 class="cr-tit">Producto nuevo</h2>
+      <button type="button" class="es-mic" id="esMic" aria-label="Decir qué es">
+        <span class="es-mic-ic">🎤</span><span id="esMicTxt">Toca y di qué es</span>
+      </button>
+      <input id="esNombre" class="es-nombre-in" maxlength="150" autocomplete="off" placeholder="Ej.: Chuches fresas Haribo">
+      <div id="esCatalogo"></div>
+      <div id="esParecidos"></div>
+    </div>
+
+    <div class="es-cant">
+      <p class="es-et" id="esCantTit">¿Cuánto metes?</p>
+      <div class="es-rapidos">
+        <button type="button" class="btn es-rapido" data-cant="1" id="esUno">1 caja</button>
+        <button type="button" class="btn es-rapido" id="esPale">Palé entero</button>
+      </div>
+      <div class="es-paso">
+        <button type="button" class="btn" id="esMenos" aria-label="Menos">−</button>
+        <input id="esCant" inputmode="decimal" value="1" autocomplete="off" aria-label="Cantidad">
+        <span id="esUd" class="muted">cajas</span>
+        <button type="button" class="btn" id="esMas" aria-label="Más">＋</button>
+      </div>
+      <label class="es-pale-lbl" id="esPaleLbl" hidden>Cajas que trae un palé de este producto
+        <input id="esCajasPale" inputmode="numeric" autocomplete="off" placeholder="Ej.: 60">
+      </label>
+    </div>
+
+    <label class="es-ubic">Ubicación <small class="muted">(opcional)</small>
+      <select id="esUbic"><option value="">— Sin ubicación —</option></select>
+    </label>
+
+    <p class="error" id="esErr"></p>
+    <div class="cr-fila cr-pie">
+      <button type="button" class="btn cr-big" id="esCancelar">✕ Cancelar</button>
+      <button type="button" class="btn primary cr-big" id="esGuardar">✔ Meter</button>
+    </div>
+   </div>`;
+  document.querySelector('main').appendChild(vista);
+
+  const dlg = document.createElement('div');
+  dlg.innerHTML = `
+  <dialog id="dlgEsCam" class="dlg-escaner">
+    <h2>Escanear código</h2>
+    <div class="esc-video">
+      <video id="esVideo" playsinline muted></video>
+      <div class="esc-marco" aria-hidden="true"><span class="esc-linea"></span></div>
+    </div>
+    <p class="muted" id="esCamEstado">Apunta la cámara al código de barras.</p>
+    <form id="esManual" class="esc-manual">
+      <input name="codigo" inputmode="numeric" placeholder="O escribe el código a mano" autocomplete="off" maxlength="64">
+      <button type="submit" class="btn">Seguir</button>
+    </form>
+    <div class="actions"><span class="spacer"></span><button type="button" class="btn" id="esCamCerrar">Cerrar</button></div>
+  </dialog>`;
+  document.body.appendChild(dlg.firstElementChild);
+
+  const paso = n => { $('#esInicio').hidden = n !== 'inicio'; $('#esFicha').hidden = n !== 'ficha'; window.scrollTo({top: 0}); };
+
+  /* ---------- Estado ---------- */
+  let actual = null;        // {codigo, producto, cajas_pale, catalogo}
+  let elegido = null;       // producto existente al que se vincula un código nuevo
+  let productos = null, ubicaciones = null;
+  const hechos = [];        // lo metido en esta sesión
+
+  async function cargarListas() {
+    if (!ubicaciones) {
+      try {
+        ubicaciones = await api('ubicaciones');
+        $('#esUbic').innerHTML = '<option value="">— Sin ubicación —</option>' +
+          ubicaciones.map(u => `<option value="${esc(u.codigo)}">${esc(u.codigo)} · ${esc(u.etiqueta)}</option>`).join('');
+      } catch { ubicaciones = null; }
+    }
+    if (!productos) { try { productos = await api('productos'); } catch { productos = []; } }
+  }
+
+  /* ---------- Parecidos (para no duplicar productos) ---------- */
+  const fichas = t => norm(t).split(/[^a-z0-9ñ]+/).filter(x => x.length >= 2 || /\d/.test(x));
+  const casa = (a, b) => a === b || (a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a)));
+  function parecido(texto, p) {
+    const q = fichas(texto), t = fichas(p.nombre + ' ' + (p.referencia || ''));
+    if (!q.length || !t.length) return 0;
+    const deQ = q.filter(x => t.some(y => casa(x, y))).length / q.length;
+    const deP = t.filter(y => q.some(x => casa(x, y))).length / t.length;
+    return deQ * 0.6 + deP * 0.4;
+  }
+  function pintarParecidos() {
+    const txt = $('#esNombre').value.trim();
+    const box = $('#esParecidos');
+    if (elegido) {
+      box.innerHTML = `<div class="es-elegido">Se sumará a <b>${esc(elegido.nombre)}</b> (${esc(cantUd(elegido.cantidad, elegido.unidad))}${elegido.ubicacion ? ' · ' + esc(elegido.ubicacion) : ''})
+        <button type="button" class="btn sm link" id="esDesvincular">No, es otro</button></div>`;
+      return;
+    }
+    if (!txt || !productos) { box.innerHTML = ''; return; }
+    const cand = productos.map(p => ({p, s: parecido(txt, p)})).filter(x => x.s >= 0.45).sort((a, b) => b.s - a.s).slice(0, 4);
+    box.innerHTML = cand.length ? `<p class="es-et">¿Ya lo tienes? Toca para sumarlo ahí:</p>` +
+      cand.map(({p}) => `<button type="button" class="es-chip" data-pid="${p.id}">${esc(p.nombre)}<small>${esc(cantUd(p.cantidad, p.unidad))}${p.ubicacion ? ' · ' + esc(p.ubicacion) : ''}</small></button>`).join('') : '';
+  }
+  $('#esParecidos').addEventListener('click', e => {
+    if (e.target.closest('#esDesvincular')) { elegido = null; pintarUnidad(); pintarParecidos(); return; }
+    const b = e.target.closest('[data-pid]'); if (!b) return;
+    elegido = productos.find(p => p.id == b.dataset.pid) || null;
+    if (elegido) { $('#esUbic').value = elegido.ubicacion || $('#esUbic').value; }
+    pintarUnidad(); pintarParecidos();
+  });
+  $('#esNombre').addEventListener('input', pintarParecidos);
+
+  /* ---------- Cantidad ---------- */
+  const productoDestino = () => (actual && actual.producto) || elegido;
+  const unidadDestino = () => { const p = productoDestino(); return p ? (unidadNorm(p.unidad) || p.unidad || 'Caja') : 'Caja'; };
+  function pintarUnidad() {
+    const u = unidadDestino(), esCaja = u === 'Caja';
+    const n = num($('#esCant').value) || 1;
+    $('#esUd').textContent = cantUd(n, u).replace(/^\S+\s*/, '');
+    $('#esUno').textContent = cantUd(1, u);
+    $('#esUno').hidden = false;
+    const cp = actual && actual.cajas_pale ? num(actual.cajas_pale) : 0;
+    $('#esPale').hidden = !esCaja;
+    $('#esPale').textContent = cp ? `Palé entero (${fmt(cp)} cajas)` : 'Palé entero…';
+  }
+  $('#esCant').addEventListener('input', pintarUnidad);
+  $('#esMenos').onclick = () => { $('#esCant').value = fmt(Math.max(1, num($('#esCant').value) - 1)); pintarUnidad(); };
+  $('#esMas').onclick = () => { $('#esCant').value = fmt(num($('#esCant').value) + 1); pintarUnidad(); };
+  $('#esUno').onclick = () => { $('#esCant').value = '1'; $('#esPaleLbl').hidden = true; pintarUnidad(); };
+  $('#esPale').onclick = () => {
+    const cp = actual && actual.cajas_pale ? num(actual.cajas_pale) : 0;
+    if (cp) { $('#esCant').value = fmt(cp); $('#esPaleLbl').hidden = true; pintarUnidad(); return; }
+    $('#esPaleLbl').hidden = false;
+    $('#esCajasPale').focus();
+  };
+  $('#esCajasPale').addEventListener('input', () => {
+    const n = num($('#esCajasPale').value);
+    if (n > 0) { $('#esCant').value = fmt(n); pintarUnidad(); }
+  });
+
+  /* ---------- Voz ---------- */
+  let rec = null, escuchando = false;
+  function micTexto(t) { $('#esMicTxt').textContent = t; }
+  function escuchar() {
+    if (!Reconocer) {
+      $('#esNombre').focus();
+      toast('Tu móvil no deja dictar aquí: pulsa el 🎤 del teclado');
+      return;
+    }
+    if (escuchando) { try { rec.stop(); } catch {} return; }
+    rec = new Reconocer();
+    rec.lang = 'es-ES'; rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
+    const antes = $('#esNombre').value;
+    rec.onstart = () => { escuchando = true; $('#esMic').classList.add('on'); micTexto('Escuchando… di qué es'); };
+    rec.onresult = e => {
+      let t = '';
+      for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
+      t = t.trim();
+      $('#esNombre').value = t ? t.charAt(0).toUpperCase() + t.slice(1) : antes;
+      pintarParecidos();
+    };
+    rec.onerror = e => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('No hay permiso para el micrófono. Actívalo en los ajustes del navegador.');
+      else if (e.error === 'network') toast('Para dictar hace falta internet');
+      else if (e.error === 'no-speech') toast('No te he oído. Vuelve a tocar el micro.');
+    };
+    rec.onend = () => { escuchando = false; $('#esMic').classList.remove('on'); micTexto($('#esNombre').value ? 'Toca para repetir' : 'Toca y di qué es'); };
+    try { rec.start(); } catch { escuchando = false; }
+  }
+  $('#esMic').onclick = escuchar;
+
+  /* ---------- Ficha del código leído ---------- */
+  async function mostrarCodigo(codigo) {
+    codigo = String(codigo).replace(/\s+/g, '');
+    if (!codigo) return;
+    showView('escanear');
+    let r;
+    try { [r] = await Promise.all([api('codigo_barras', {codigo}), cargarListas()]); }
+    catch (e) { toast(e.message); return; }
+    actual = r; elegido = null;
+    $('#esErr').textContent = '';
+    $('#esCod').textContent = 'Código ' + r.codigo;
+    $('#esCant').value = '1';
+    $('#esCajasPale').value = '';
+    $('#esPaleLbl').hidden = true;
+    const p = r.producto;
+    $('#esConocido').hidden = !p;
+    $('#esNuevo').hidden = !!p;
+    if (p) {
+      $('#esNombreTxt').textContent = p.nombre;
+      $('#esStock').textContent = `Hay ${cantUd(p.cantidad, p.unidad)}${p.ubicacion ? ' · ' + p.ubicacion + (p.ubicacion_etiqueta ? ' (' + p.ubicacion_etiqueta + ')' : '') : ' · sin ubicación'}`;
+      $('#esUbic').value = p.ubicacion || '';
+    } else {
+      $('#esNombre').value = '';
+      $('#esUbic').value = '';
+      $('#esCatalogo').innerHTML = r.catalogo
+        ? `<button type="button" class="es-chip" id="esUsarCat">Usar «${esc(r.catalogo)}»<small>del catálogo de tienda</small></button>` : '';
+      micTexto('Toca y di qué es');
+      pintarParecidos();
+    }
+    pintarUnidad();
+    paso('ficha');
+    if (!p) setTimeout(escuchar, 250);   // código nuevo: empieza a escuchar solo
+  }
+  $('#esCatalogo').addEventListener('click', e => {
+    if (!e.target.closest('#esUsarCat') || !actual) return;
+    $('#esNombre').value = actual.catalogo; pintarParecidos();
+  });
+
+  $('#esCancelar').onclick = () => { if (rec) try { rec.abort(); } catch {} actual = null; paso('inicio'); };
+  $('#esGuardar').onclick = async () => {
+    const err = $('#esErr'); err.textContent = '';
+    if (!actual) return;
+    const cant = num($('#esCant').value);
+    if (cant <= 0) { err.textContent = 'Pon cuántas metes.'; return; }
+    const destino = productoDestino();
+    const nombre = $('#esNombre').value.trim();
+    if (!destino && !nombre) { err.textContent = 'Di o escribe qué producto es.'; return; }
+    const b = $('#esGuardar'); b.disabled = true; b.textContent = 'Guardando…';
+    try {
+      const r = await api('escaneo_guardar', {}, {
+        codigo: actual.codigo, producto_id: destino ? destino.id : 0, nombre,
+        cantidad: cant, ubicacion: $('#esUbic').value || null,
+        cajas_pale: $('#esPaleLbl').hidden ? null : ($('#esCajasPale').value.trim() || null),
+      });
+      productos = null;   // el stock ha cambiado: recargar la lista la próxima vez
+      const pr = r.producto;
+      hechos.unshift({nombre: pr.nombre, mas: cantUd(cant, pr.unidad), total: cantUd(pr.cantidad, pr.unidad), ubic: pr.ubicacion, nuevo: !destino});
+      pintarHechos();
+      toast(`${destino ? 'Sumado' : 'Creado'}: ${pr.nombre} +${fmt(cant)}`);
+      actual = null;
+      paso('inicio');
+      abrirCamara();   // seguir escaneando
+    } catch (e) { err.textContent = e.message; }
+    finally { b.disabled = false; b.textContent = '✔ Meter'; }
+  };
+  function pintarHechos() {
+    $('#esHoyTit').hidden = !hechos.length;
+    $('#esHoy').innerHTML = hechos.slice(0, 30).map(h => `
+      <div class="es-hecho"><b>${esc(h.nombre)}</b>${h.nuevo ? ' <span class="es-nuevo">nuevo</span>' : ''}
+        <small class="muted">+${esc(h.mas)} · ahora ${esc(h.total)}${h.ubic ? ' · ' + esc(h.ubic) : ''}</small></div>`).join('');
+  }
+
+  /* ---------- Cámara ---------- */
+  let stream = null, detector = null, lector = null, buscando = false, leido = false;
+  const camEstado = t => { $('#esCamEstado').textContent = t; };
+  function cargarZXing() {
+    if (window.ZXing) return Promise.resolve();
+    return new Promise((ok, mal) => {
+      const s = document.createElement('script');
+      s.src = ZXING_URL; s.onload = ok;
+      s.onerror = () => mal(new Error('No se pudo cargar el lector. Revisa la conexión a internet.'));
+      document.head.appendChild(s);
+    });
+  }
+  async function crearDetector() {
+    if (!('BarcodeDetector' in window)) return null;
+    try {
+      const quiero = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code'];
+      const hay = await BarcodeDetector.getSupportedFormats();
+      const formats = quiero.filter(x => hay.includes(x));
+      return formats.length ? new BarcodeDetector({formats}) : null;
+    } catch { return null; }
+  }
+  async function abrirCamara() {
+    leido = false;
+    $('#esManual').reset();
+    $('#dlgEsCam').showModal();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      camEstado('Este móvil o navegador no deja usar la cámara aquí. Escribe el código a mano.');
+      return;
+    }
+    camEstado('Abriendo la cámara…');
+    const video = $('#esVideo');
+    try {
+      detector = await crearDetector();
+      if (detector) {
+        stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}, width: {ideal: 1280}, height: {ideal: 720}}, audio: false});
+        video.srcObject = stream;
+        await video.play();
+        camEstado('Apunta la cámara al código de barras.');
+        buscando = true;
+        bucle();
+      } else {
+        await cargarZXing();
+        const Z = window.ZXing, hints = new Map();
+        hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A,
+          Z.BarcodeFormat.UPC_E, Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.ITF, Z.BarcodeFormat.QR_CODE]);
+        lector = new Z.BrowserMultiFormatReader(hints, 300);
+        camEstado('Apunta la cámara al código de barras.');
+        await lector.decodeFromConstraints({video: {facingMode: {ideal: 'environment'}}, audio: false}, video, res => {
+          if (res && !leido) encontrado(res.getText());
+        });
+      }
+    } catch (e) {
+      pararCamara();
+      camEstado(e && e.name === 'NotAllowedError'
+        ? 'No hay permiso para la cámara. Actívalo en los ajustes del navegador para esta app, o escribe el código a mano.'
+        : (e && e.message && !e.name ? e.message : 'No se pudo abrir la cámara. Escribe el código a mano.'));
+    }
+  }
+  async function bucle() {
+    const video = $('#esVideo');
+    while (buscando && !leido) {
+      try {
+        if (video.readyState >= 2) {
+          const r = await detector.detect(video);
+          if (r && r.length) { encontrado(r[0].rawValue); break; }
+        }
+      } catch { /* fotograma sin leer */ }
+      await new Promise(ok => setTimeout(ok, 180));
+    }
+  }
+  function encontrado(codigo) {
+    if (leido) return;
+    leido = true;
+    if (navigator.vibrate) navigator.vibrate(80);
+    pararCamara();
+    $('#dlgEsCam').close();
+    mostrarCodigo(codigo);
+  }
+  function pararCamara() {
+    buscando = false;
+    if (lector) { try { lector.reset(); } catch {} lector = null; }
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    const v = $('#esVideo'); if (v) v.srcObject = null;
+  }
+  $('#esAbrir').onclick = abrirCamara;
+  $('#esCamCerrar').onclick = () => $('#dlgEsCam').close();
+  $('#dlgEsCam').addEventListener('close', pararCamara);
+  $('#esManual').addEventListener('submit', e => {
+    e.preventDefault();
+    const c = e.target.elements.codigo.value.trim();
+    if (!c) return;
+    leido = true; pararCamara(); $('#dlgEsCam').close();
+    mostrarCodigo(c);
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && $('#dlgEsCam').open) $('#dlgEsCam').close(); });
+
+  window.abrirEscanear = () => { showView('escanear'); paso('inicio'); pintarHechos(); cargarListas(); abrirCamara(); };
+  window._esMostrarCodigo = mostrarCodigo;   // para pruebas
+})();

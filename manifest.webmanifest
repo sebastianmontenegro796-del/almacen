@@ -10,6 +10,11 @@
   "background_color": "#1e1e1e",
   "theme_color": "#1e1e1e",
   "lang": "es",
+  "share_target": {
+    "action": "./index.html",
+    "method": "GET",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  },
   "icons": [
     { "src": "icono-perro-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icono-perro-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
