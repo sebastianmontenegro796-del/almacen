@@ -87,6 +87,7 @@
     window.scrollTo({top: 0, behavior: 'smooth'});
   }
   tab.onclick = () => { showView('carga'); fijar(null); if (!$('#crPaso3').hidden) paso(1); };
+  window.abrirCargaRapida = () => { showView('carga'); fijar(null); if (!$('#crPaso3').hidden) paso(1); };
 
   /* ---------- Modo «desde un palet»: el sitio ya viene puesto ---------- */
   let sitioFijo = null, tipoDef = 'SALIDA';

@@ -68,13 +68,13 @@
           <span class="acc-ic"><svg class="ico" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/></svg></span>
           Catálogo<small>Fotos de productos</small>
         </button>
-        <button type="button" class="acceso acceso-ancho" id="irEscanear">
-          <span class="acc-ic"><svg class="ico" viewBox="0 0 24 24"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3"/><path d="M7 8v8M10 8v8M13 8v8M16 8v8"/></svg></span>
-          Escanear<small>Lee el código de barras de la caja o el palé para meter o sacar stock</small>
+        <button type="button" class="acceso" id="irMovimientos">
+          <span class="acc-ic"><svg class="ico" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></svg></span>
+          Movimientos<small>Lo que ha entrado y salido</small>
         </button>
-        <button type="button" class="acceso acceso-ancho" id="irBuscar">
-          <span class="acc-ic"><svg class="ico" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8M8 10.5h5M10.5 8v5"/></svg></span>
-          ¿Qué hay y dónde?<small>Pega lo que te falta y te dice en qué ubicación está</small>
+        <button type="button" class="acceso" id="irCargaLista">
+          <span class="acc-ic"><svg class="ico" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg></span>
+          Dictar lista<small>Meter o sacar varias cosas pegando o dictando una lista</small>
         </button>
         <button type="button" class="acceso acceso-ancho" id="irFacturas">
           <span class="acc-ic"><svg class="ico" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L7 21l-1-.8z"/><path d="M15 3v4h4M9 10h6M9 13h6M9 16h4"/></svg></span>
@@ -229,25 +229,36 @@
 <script src="mapa3d.js?v=6"></script>
 <script src="app.js?v=19"></script>
 <script src="catalogo.js?v=1"></script>
-<script src="cargarapida.js?v=5"></script>
+<script src="cargarapida.js?v=6"></script>
 <script src="buscalista.js?v=2"></script>
 <script src="facturas.js?v=2"></script>
 <script src="escanear.js?v=3"></script>
 <script>
   // Barra de abajo: ⚡ Carga como botón redondo del centro; Mapa y Catálogo se abren desde Inicio
   (function () {
+    // ⚡ del centro: carga rápida escaneando (meter / sacar con el código de barras)
     const carga = document.querySelector('.tabs [data-view="carga"]');
     if (carga) {
       carga.classList.add('btn-central');
-      carga.setAttribute('aria-label', 'Carga rápida'); carga.title = 'Carga rápida';
+      carga.dataset.view = 'escanear';
+      carga.setAttribute('aria-label', 'Carga rápida: escanear'); carga.title = 'Carga rápida: escanear';
       carga.innerHTML = '<svg class="ico" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>';
+      carga.onclick = () => window.abrirEscanear && abrirEscanear();
+    }
+    // 4ª casilla: ¿Qué hay y dónde? (lupa). Movimientos pasa a Inicio.
+    const movs = document.querySelector('.tabs [data-view="movimientos"]');
+    if (movs) {
+      movs.dataset.view = 'buscar';
+      movs.setAttribute('aria-label', '¿Qué hay y dónde?'); movs.title = '¿Qué hay y dónde?';
+      movs.innerHTML = '<svg class="ico" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8M8 10.5h5M10.5 8v5"/></svg>';
+      movs.onclick = () => window.abrirBuscarLista && abrirBuscarLista();
     }
     const cat = document.querySelector('.tabs [data-view="catalogo"]');
     document.getElementById('irMapa').onclick = () => showView('mapa');
     document.getElementById('irCatalogo').onclick = () => cat && cat.click();
-    document.getElementById('irBuscar').onclick = () => window.abrirBuscarLista && abrirBuscarLista();
     document.getElementById('irFacturas').onclick = () => window.abrirFacturas && abrirFacturas();
-    document.getElementById('irEscanear').onclick = () => window.abrirEscanear && abrirEscanear();
+    document.getElementById('irMovimientos').onclick = () => showView('movimientos');
+    document.getElementById('irCargaLista').onclick = () => window.abrirCargaRapida && abrirCargaRapida();
   })();
 </script>
 </body>
