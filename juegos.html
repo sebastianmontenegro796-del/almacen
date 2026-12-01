@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#111111">
+<title>Juegos MT</title>
+<link rel="icon" href="icono-perro-192.png">
+<link rel="apple-touch-icon" href="icono-perro-apple.png">
+<link rel="stylesheet" href="juegos.css?v=1">
+</head>
+<body>
+
+<!-- Menú principal -->
+<section id="pMenu" class="pantalla">
+  <button class="btn link volver-app" id="btnVolverApp" hidden>← Volver a Almacén MT</button>
+  <header class="menu-head">
+    <img src="icono-perro-192.png" alt="" class="menu-logo">
+    <div>
+      <h1>Juegos MT</h1>
+      <p class="muted">Elige un juego y una dificultad</p>
+    </div>
+  </header>
+  <div id="listaJuegos" class="lista-juegos"></div>
+</section>
+
+<!-- Elegir dificultad -->
+<section id="pDificultad" class="pantalla centro" hidden>
+  <div class="card">
+    <div id="difIcono" class="dif-icono"></div>
+    <h2 id="difNombre"></h2>
+    <p id="difComo" class="como"></p>
+    <div class="dif-botones">
+      <button class="btn dif facil"   data-d="facil"><b>Fácil</b><span id="recFacil"></span></button>
+      <button class="btn dif normal"  data-d="normal"><b>Normal</b><span id="recNormal"></span></button>
+      <button class="btn dif dificil" data-d="dificil"><b>Difícil</b><span id="recDificil"></span></button>
+    </div>
+    <button class="btn link" id="btnVolverMenu">← Volver</button>
+  </div>
+</section>
+
+<!-- Juego -->
+<section id="pJuego" class="pantalla juego" hidden>
+  <header class="barra">
+    <button class="btn icono" id="btnSalir" aria-label="Salir">✕</button>
+    <div class="barra-titulo"><span id="jNombre"></span><small id="jDif"></small></div>
+    <div class="barra-datos">
+      <span id="jInfo"></span>
+      <span class="puntos">⭐ <b id="jPuntos">0</b></span>
+    </div>
+  </header>
+  <div id="area" class="area"></div>
+
+  <div id="fin" class="fin" hidden>
+    <div class="card">
+      <div id="finIcono" class="dif-icono">🏁</div>
+      <h2 id="finTitulo">¡Fin del juego!</h2>
+      <p id="finDetalle" class="muted"></p>
+      <p class="fin-puntos">⭐ <b id="finPuntos">0</b></p>
+      <p id="finRecord" class="record"></p>
+      <div class="fin-botones">
+        <button class="btn primario" id="btnOtra">Jugar otra vez</button>
+        <button class="btn" id="btnCambiarDif">Cambiar dificultad</button>
+        <button class="btn link" id="btnMenu">Menú de juegos</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script src="juegos.js?v=1"></script>
+</body>
+</html>
