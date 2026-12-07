@@ -554,4 +554,5 @@ header.top .tabs button.btn-central svg.ico{width:30px;height:30px;fill:currentC
 .es-raf-in .btn.on{background:var(--warn-soft);border-color:var(--warn)}
 .es-raf-it .es-nuevo{align-self:flex-start}
 .es-raf-pie{display:flex;justify-content:space-between;align-items:center}
-.es-raf-seguir{width:100%;margin-bottom:6px}
+.es-raf-seguir{width:100%;margin-bottom:6px}/* Vaciar sitio: discreto y en rojo, abajo del todo */
+.btn-vaciar{margin-top:18px;background:none;border:1px dashed var(--warn);color:var(--warn);font-size:.9rem}

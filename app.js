@@ -350,12 +350,28 @@ async function showDetail(codigo, scroll = true) {
         </div>
       </div>`).join('')}
     ${window.abrirCargaEn ? `<button class="btn ancho btn-lista-aqui" id="btnListaAqui">⚡ Dictar o pegar lista aquí</button>` : ''}
-    <button class="btn primary ancho" id="btnAddHere">+ Añadir producto aquí</button>`;
+    <button class="btn primary ancho" id="btnAddHere">+ Añadir producto aquí</button>
+    ${u.productos.length ? `<button class="btn ancho btn-vaciar" id="btnVaciar">🗑 Vaciar este sitio</button>` : ''}`;
   det._productos = u.productos;
+  if ($('#btnVaciar')) $('#btnVaciar').onclick = () => vaciarSitio(u);
   if ($('#btnListaAqui')) $('#btnListaAqui').onclick = () => abrirCargaEn(codigo);
   $('#btnAddHere').onclick = () => openProducto({ubicacion: codigo});
   $('#btnRenombrar').onclick = () => openUbic(u);
   if (scroll && window.innerWidth <= 860) det.scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+
+// Vaciar un sitio entero: se pregunta dos veces para no hacerlo sin querer
+async function vaciarSitio(u) {
+  const lista = u.productos.slice(0, 12).map(p => `• ${p.nombre}: ${cantUd(p.cantidad, p.unidad)}`).join('\n')
+    + (u.productos.length > 12 ? `\n… y ${u.productos.length - 12} más` : '');
+  if (!confirm(`¿Vaciar ${u.codigo} (${u.etiqueta})?\n\nSe sacará TODO lo que hay:\n${lista}\n\nLos productos no se borran: quedan a 0 y sin sitio.`)) return;
+  if (!confirm(`⚠️ SEGUNDA PREGUNTA\n\n¿Seguro que quieres dejar ${u.codigo} vacío?\nSe sacarán ${u.productos.length} producto(s).`)) return;
+  try {
+    const r = await api('ubicacion_vaciar', {}, {codigo: u.codigo});
+    toast(`${u.codigo} vaciado (${r.productos} producto${r.productos === 1 ? '' : 's'})`);
+    await loadMapa();
+    showDetail(u.codigo, false);
+  } catch (e) { toast(e.message); }
 }
 
 $('#detail').addEventListener('click', e => {
