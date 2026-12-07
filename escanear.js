@@ -25,6 +25,10 @@
     </div>
     <p class="muted cr-sub" id="esAyuda"></p>
     <button type="button" class="btn primary es-gordo" id="esAbrir">📷 Escanear código</button>
+    <div id="esRafagaBox">
+      <button type="button" class="btn es-gordo es-rafaga-btn" id="esRafaga">📦 Contar cajas seguidas</button>
+      <p class="muted es-rafaga-ayuda">Escaneas caja por caja y se van sumando (las del mismo código se juntan). Al terminar revisas y metes todo de una vez.</p>
+    </div>
     <h3 class="es-sub" id="esHoyTit" hidden>Hecho ahora</h3>
     <div id="esHoy" class="es-hoy"></div>
    </div>
@@ -73,6 +77,22 @@
       <button type="button" class="btn cr-big" id="esCancelar">✕ Cancelar</button>
       <button type="button" class="btn primary cr-big" id="esGuardar">✔ Meter</button>
     </div>
+   </div>
+
+   <div class="cr" id="esRaf" hidden>
+    <h2 class="cr-tit">📦 Cajas contadas</h2>
+    <p class="muted cr-sub" id="esRafSub"></p>
+    <div id="esRafItems" class="es-raf-items"></div>
+    <button type="button" class="btn es-raf-seguir" id="esRafSeguir">📷 Seguir escaneando</button>
+    <div class="es-ubic">
+      <span>¿Dónde lo dejas? <small class="muted">(opcional, vale para todo)</small></span>
+      <button type="button" class="btn es-ubic-btn" id="esRafUbic">📍 <span id="esRafUbicTxt">Elegir en el mapa</span></button>
+    </div>
+    <p class="error" id="esRafErr"></p>
+    <div class="cr-fila cr-pie">
+      <button type="button" class="btn cr-big" id="esRafDescartar">✕ Descartar</button>
+      <button type="button" class="btn primary cr-big" id="esRafGuardar">✔ Meter todo</button>
+    </div>
    </div>`;
   document.querySelector('main').appendChild(vista);
 
@@ -85,11 +105,16 @@
       <div class="esc-marco" aria-hidden="true"><span class="esc-linea"></span></div>
     </div>
     <p class="muted" id="esCamEstado">Apunta la cámara al código de barras.</p>
+    <div class="es-raf-cam" id="esRafCam" hidden>
+      <div class="es-raf-total"><b id="esRafN">0</b> <span id="esRafNtxt">cajas</span></div>
+      <div class="es-raf-ult" id="esRafUlt"></div>
+    </div>
     <form id="esManual" class="esc-manual">
       <input name="codigo" inputmode="numeric" placeholder="O escribe el código a mano" autocomplete="off" maxlength="64">
       <button type="submit" class="btn">Seguir</button>
     </form>
-    <div class="actions"><span class="spacer"></span><button type="button" class="btn" id="esCamCerrar">Cerrar</button></div>
+    <div class="actions"><span class="spacer"></span><button type="button" class="btn" id="esCamCerrar">Cerrar</button>
+      <button type="button" class="btn primary" id="esRafFin" hidden>✔ Terminar</button></div>
   </dialog>
   <dialog id="dlgEsMapa" class="dlg-esmapa">
     <h2>¿Dónde lo dejas?</h2>
@@ -103,7 +128,7 @@
   </dialog>`;
   while (dlg.firstElementChild) document.body.appendChild(dlg.firstElementChild);
 
-  const paso = n => { $('#esInicio').hidden = n !== 'inicio'; $('#esFicha').hidden = n !== 'ficha'; window.scrollTo({top: 0}); };
+  const paso = n => { $('#esInicio').hidden = n !== 'inicio'; $('#esFicha').hidden = n !== 'ficha'; $('#esRaf').hidden = n !== 'raf'; window.scrollTo({top: 0}); };
 
   /* ---------- Estado ---------- */
   let actual = null;        // {codigo, producto, cajas_pale, catalogo}
@@ -123,6 +148,7 @@
     $('#esCantTit').textContent = sacando() ? '¿Cuánto sacas?' : '¿Cuánto metes?';
     $('#esGuardar').textContent = sacando() ? '✔ Sacar' : '✔ Meter';
     $('#esUbicBox').hidden = sacando();
+    $('#esRafagaBox').hidden = sacando();
   }
   document.querySelector('.es-modo').addEventListener('click', e => {
     const b = e.target.closest('[data-modo]'); if (!b) return;
@@ -141,8 +167,10 @@
   function ponerUbic(c) {
     ubicElegida = c || '';
     const u = ubicaciones && ubicaciones.find(x => x.codigo === ubicElegida);
-    $('#esUbicTxt').textContent = ubicElegida ? `${ubicElegida}${u ? ' · ' + u.etiqueta : ''}` : 'Elegir en el mapa';
+    const txt = ubicElegida ? `${ubicElegida}${u ? ' · ' + u.etiqueta : ''}` : 'Elegir en el mapa';
+    $('#esUbicTxt').textContent = txt; $('#esRafUbicTxt').textContent = txt;
     $('#esUbicBtn').classList.toggle('on', !!ubicElegida);
+    $('#esRafUbic').classList.toggle('on', !!ubicElegida);
   }
   async function abrirMapa() {
     if (!ubicaciones) await cargarListas();
@@ -165,6 +193,7 @@
     if (sel) sel.scrollIntoView({block: 'center'});
   }
   $('#esUbicBtn').onclick = abrirMapa;
+  $('#esRafUbic').onclick = abrirMapa;
   $('#esPlano').addEventListener('click', e => {
     const s = e.target.closest('.shelf'); if (!s) return;
     ponerUbic(s.dataset.codigo);
@@ -408,16 +437,18 @@
       try {
         if (video.readyState >= 2) {
           const r = await detector.detect(video);
-          if (r && r.length) { encontrado(r[0].rawValue); break; }
+          if (r && r.length) { encontrado(r[0].rawValue); if (!rafaga) break; }
         }
       } catch { /* fotograma sin leer */ }
       await new Promise(ok => setTimeout(ok, 180));
     }
   }
   function encontrado(codigo) {
+    if (rafaga) { contar(codigo); return; }
     if (leido) return;
     leido = true;
     if (navigator.vibrate) navigator.vibrate(80);
+    window.sonarEscaneo && sonarEscaneo();
     pararCamara();
     $('#dlgEsCam').close();
     mostrarCodigo(codigo);
@@ -428,17 +459,229 @@
     if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
     const v = $('#esVideo'); if (v) v.srcObject = null;
   }
-  $('#esAbrir').onclick = abrirCamara;
+  $('#esAbrir').onclick = () => { ponerRafaga(false); abrirCamara(); };
   $('#esCamCerrar').onclick = () => $('#dlgEsCam').close();
-  $('#dlgEsCam').addEventListener('close', pararCamara);
+  $('#dlgEsCam').addEventListener('close', () => {
+    pararCamara();
+    if (rafaga) { ponerRafaga(false); if (conteo.size) revisar(); else paso('inicio'); }
+  });
   $('#esManual').addEventListener('submit', e => {
     e.preventDefault();
     const c = e.target.elements.codigo.value.trim();
     if (!c) return;
+    if (rafaga) { contar(c, true); e.target.reset(); return; }
     leido = true; pararCamara(); $('#dlgEsCam').close();
     mostrarCodigo(c);
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden && $('#dlgEsCam').open) $('#dlgEsCam').close(); });
+
+  /* ---------- Sonido al leer un código (se genera con el móvil, sin archivos) ---------- */
+  let actx = null;
+  function audio() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!actx) actx = new AC();
+    if (actx.state === 'suspended') actx.resume();
+    return actx;
+  }
+  // El móvil solo deja sonar después de un toque: se "despierta" el audio al primer toque
+  document.addEventListener('pointerdown', () => { try { audio(); } catch {} }, {once: true, capture: true});
+  // tono(frecuencia, empieza, dura, forma, volumen, frecuencia final)
+  function tono(f, t0, dur, forma = 'square', vol = .18, fFin = null) {
+    const a = audio(); if (!a) return;
+    const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + t0;
+    o.type = forma; o.frequency.setValueAtTime(f, t);
+    if (fFin) o.frequency.exponentialRampToValueAtTime(fFin, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + .01);
+    g.gain.setValueAtTime(vol, t + Math.max(.012, dur - .04));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + .02);
+  }
+  // Sonido elegido: láser
+  window.sonarEscaneo = () => { try { tono(2200, 0, .2, 'sawtooth', .12, 300); } catch {} };
+
+  /* ---------- Contar cajas seguidas (ráfaga) ----------
+     La cámara se queda abierta: cada código leído suma 1 caja. Las cajas con el mismo
+     código se juntan. Para no contar dos veces la misma caja, el mismo código tiene que
+     dejar de verse un momento antes de volver a sumar. */
+  let rafaga = false;
+  const conteo = new Map();       // codigo -> {codigo, n, info, nombre, elegido}
+  let ultimo = {c: '', t: 0};
+  const PAUSA_MISMO = 1200;       // ms sin ver el código para contar la siguiente caja
+  function ponerRafaga(on) {
+    rafaga = on;
+    $('#esRafCam').hidden = !on;
+    $('#esRafFin').hidden = !on;
+    $('#esManual').querySelector('button').textContent = on ? '+1' : 'Seguir';
+  }
+  const totalCajas = () => [...conteo.values()].reduce((s, it) => s + it.n, 0);
+  const nombreItem = it => (it.info && it.info.producto && it.info.producto.nombre) || (it.elegido && it.elegido.nombre) || it.nombre || (it.info && it.info.catalogo) || '';
+  function contar(codigo, aMano = false) {
+    const c = String(codigo).replace(/\s+/g, '');
+    if (!c) return;
+    const ahora = Date.now();
+    if (!aMano && ultimo.c === c && ahora - ultimo.t < PAUSA_MISMO) { ultimo.t = ahora; return; }
+    ultimo = {c, t: ahora};
+    let it = conteo.get(c);
+    if (!it) { it = {codigo: c, n: 0, info: null, nombre: '', elegido: null}; conteo.set(c, it); }
+    it.n++;
+    if (navigator.vibrate) navigator.vibrate(60);
+    sonarEscaneo();
+    pintarRafCam(it);
+    if (!it.info && !it.cargando) {
+      it.cargando = true;
+      api('codigo_barras', {codigo: c}).then(r => { it.info = r; pintarRafCam(); }).catch(() => {}).finally(() => { it.cargando = false; });
+    }
+  }
+  let ultItem = null;
+  function pintarRafCam(it) {
+    if (it) ultItem = it;
+    const t = totalCajas();
+    $('#esRafN').textContent = fmt(t);
+    $('#esRafNtxt').textContent = t === 1 ? 'caja' : 'cajas';
+    const box = $('#esRafUlt');
+    if (!ultItem) { box.textContent = 'Escanea la primera caja.'; return; }
+    box.innerHTML = `<span><b>+1</b> ${esc(nombreItem(ultItem) || 'Código ' + ultItem.codigo)} <span class="muted">(${fmt(ultItem.n)} de este)</span></span>
+      <small class="muted">${conteo.size} producto${conteo.size === 1 ? '' : 's'} distinto${conteo.size === 1 ? '' : 's'}</small>`;
+    if (it) { box.classList.remove('pum'); void box.offsetWidth; box.classList.add('pum'); }
+  }
+  function empezarRafaga() {
+    conteo.clear(); ultimo = {c: '', t: 0}; ultItem = null;
+    ponerUbic('');
+    ponerRafaga(true);
+    pintarRafCam();
+    cargarListas();
+    abrirCamara();
+  }
+  $('#esRafaga').onclick = empezarRafaga;
+  $('#esRafFin').onclick = () => $('#dlgEsCam').close();
+  $('#esRafSeguir').onclick = () => { ponerRafaga(true); pintarRafCam(); abrirCamara(); };
+
+  // Revisión antes de guardar
+  async function revisar() {
+    showView('escanear');
+    paso('raf');
+    $('#esRafErr').textContent = '';
+    pintarRev();
+    await cargarListas();
+    const faltan = [...conteo.values()].filter(it => !it.info);
+    await Promise.all(faltan.map(it => api('codigo_barras', {codigo: it.codigo}).then(r => { it.info = r; }).catch(() => {})));
+    pintarRev();
+  }
+  function candidatos(it) {
+    if (!it.nombre || !productos) return [];
+    return productos.map(p => ({p, s: parecido(it.nombre, p)})).filter(x => x.s >= 0.45).sort((a, b) => b.s - a.s).slice(0, 3).map(x => x.p);
+  }
+  function htmlAyudaNuevo(it) {
+    if (it.elegido) return `<div class="es-elegido">Se sumará a <b>${esc(it.elegido.nombre)}</b> (${esc(cantUd(it.elegido.cantidad, it.elegido.unidad))})
+      <button type="button" class="btn sm link" data-a="desv">No, es otro</button></div>`;
+    let h = '';
+    if (it.info && it.info.catalogo && it.nombre !== it.info.catalogo)
+      h += `<button type="button" class="es-chip" data-a="cat">Usar «${esc(it.info.catalogo)}»<small>del catálogo de tienda</small></button>`;
+    const cand = candidatos(it);
+    if (cand.length) h += `<p class="es-et">¿Ya lo tienes? Toca para sumarlo ahí:</p>` +
+      cand.map(p => `<button type="button" class="es-chip" data-a="elegir" data-pid="${p.id}">${esc(p.nombre)}<small>${esc(cantUd(p.cantidad, p.unidad))}${p.ubicacion ? ' · ' + esc(p.ubicacion) : ''}</small></button>`).join('');
+    return h;
+  }
+  function pintarRev() {
+    const items = [...conteo.values()];
+    const t = totalCajas();
+    $('#esRafSub').textContent = items.length
+      ? `${fmt(t)} caja${t === 1 ? '' : 's'} de ${items.length} producto${items.length === 1 ? '' : 's'}. Pon nombre a lo nuevo y pulsa «Meter todo».`
+      : 'No hay nada contado.';
+    $('#esRafItems').innerHTML = items.map(it => {
+      const p = it.info && it.info.producto;
+      const u = p ? (unidadNorm(p.unidad) || p.unidad || 'Caja') : 'Caja';
+      const cab = p
+        ? `<b class="es-raf-nom">${esc(p.nombre)}</b><small class="muted">Hay ${esc(cantUd(p.cantidad, p.unidad))}${p.ubicacion ? ' · ' + esc(p.ubicacion) : ''}</small>`
+        : `<span class="es-nuevo">nuevo</span>
+           <div class="es-raf-in"><input data-a="nombre" maxlength="150" autocomplete="off" placeholder="¿Qué es? Ej.: Chuches fresas" value="${esc(it.nombre)}">
+           <button type="button" class="btn" data-a="mic" aria-label="Decir qué es">🎤</button></div>
+           <div class="es-raf-ayuda">${htmlAyudaNuevo(it)}</div>`;
+      return `<div class="es-raf-it" data-c="${esc(it.codigo)}">
+        ${cab}
+        <div class="es-paso">
+          <button type="button" class="btn" data-a="menos" aria-label="Menos">−</button>
+          <input data-a="n" inputmode="decimal" value="${fmt(it.n)}" autocomplete="off" aria-label="Cantidad">
+          <span class="muted">${esc(cantUd(it.n, u).replace(/^\S+\s*/, ''))}</span>
+          <button type="button" class="btn" data-a="mas" aria-label="Más">＋</button>
+        </div>
+        <div class="es-raf-pie"><small class="muted">Código ${esc(it.codigo)}</small>
+          <button type="button" class="cr-x" data-a="quitar">✕ Quitar</button></div>
+      </div>`;
+    }).join('');
+  }
+  const itemDe = el => { const d = el.closest('[data-c]'); return d ? [conteo.get(d.dataset.c), d] : [null, null]; };
+  $('#esRafItems').addEventListener('click', e => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    const [it, d] = itemDe(b); if (!it) return;
+    const a = b.dataset.a;
+    if (a === 'menos') { it.n = Math.max(1, it.n - 1); pintarRev(); }
+    else if (a === 'mas') { it.n += 1; pintarRev(); }
+    else if (a === 'quitar') { conteo.delete(it.codigo); pintarRev(); }
+    else if (a === 'cat') { it.nombre = it.info.catalogo; pintarRev(); }
+    else if (a === 'elegir') { it.elegido = productos.find(p => p.id == b.dataset.pid) || null; pintarRev(); }
+    else if (a === 'desv') { it.elegido = null; pintarRev(); }
+    else if (a === 'mic') dictarEn(d.querySelector('[data-a="nombre"]'), b, txt => { it.nombre = txt; d.querySelector('.es-raf-ayuda').innerHTML = htmlAyudaNuevo(it); });
+  });
+  $('#esRafItems').addEventListener('input', e => {
+    const [it, d] = itemDe(e.target); if (!it) return;
+    if (e.target.dataset.a === 'nombre') { it.nombre = e.target.value.trim(); d.querySelector('.es-raf-ayuda').innerHTML = htmlAyudaNuevo(it); }
+    if (e.target.dataset.a === 'n') { const n = num(e.target.value); if (n > 0) it.n = n; }
+  });
+  // Dictado para el nombre de un producto de la lista
+  function dictarEn(input, boton, alCambiar) {
+    if (!Reconocer) { input.focus(); toast('Tu móvil no deja dictar aquí: pulsa el 🎤 del teclado'); return; }
+    const r = new Reconocer();
+    r.lang = 'es-ES'; r.interimResults = true; r.maxAlternatives = 1;
+    r.onstart = () => boton.classList.add('on');
+    r.onresult = e => {
+      let t = '';
+      for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
+      t = t.trim(); if (!t) return;
+      input.value = t.charAt(0).toUpperCase() + t.slice(1);
+      alCambiar(input.value);
+    };
+    r.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('No hay permiso para el micrófono.'); };
+    r.onend = () => boton.classList.remove('on');
+    try { r.start(); } catch {}
+  }
+  $('#esRafDescartar').onclick = () => {
+    if (conteo.size && !confirm('¿Descartar lo contado? No se mete nada.')) return;
+    conteo.clear(); paso('inicio');
+  };
+  $('#esRafGuardar').onclick = async () => {
+    const err = $('#esRafErr'); err.textContent = '';
+    const items = [...conteo.values()];
+    if (!items.length) { err.textContent = 'No hay nada contado.'; return; }
+    const sinNombre = items.find(it => !(it.info && it.info.producto) && !it.elegido && !it.nombre);
+    if (sinNombre) { err.textContent = `Falta decir qué es el código ${sinNombre.codigo}.`; return; }
+    const b = $('#esRafGuardar'); b.disabled = true; b.textContent = 'Guardando…';
+    let cajas = 0, hechosAhora = 0;
+    try {
+      for (const it of items) {
+        const destino = (it.info && it.info.producto) || it.elegido;
+        const r = await api('escaneo_guardar', {}, {
+          codigo: it.codigo, producto_id: destino ? destino.id : 0, nombre: it.nombre, tipo: 'ENTRADA',
+          cantidad: it.n, ubicacion: ubicElegida || null, cajas_pale: null,
+        });
+        const pr = r.producto;
+        hechos.unshift({nombre: pr.nombre, mas: '+' + cantUd(it.n, pr.unidad), total: cantUd(pr.cantidad, pr.unidad), ubic: pr.ubicacion, nuevo: !destino, sale: false});
+        cajas += it.n; hechosAhora++;
+        conteo.delete(it.codigo);
+      }
+      productos = null;
+      toast(`Metido: ${fmt(cajas)} caja${cajas === 1 ? '' : 's'} de ${hechosAhora} producto${hechosAhora === 1 ? '' : 's'}`);
+      ponerUbic('');
+      pintarHechos();
+      paso('inicio');
+    } catch (e) {
+      productos = null;
+      err.textContent = (hechosAhora ? `Se metieron ${hechosAhora}; ` : '') + 'falló uno: ' + e.message;
+      pintarHechos(); pintarRev();
+    } finally { b.disabled = false; b.textContent = '✔ Meter todo'; }
+  };
 
   pintarModo();
   // Se abre en la pantalla de inicio para poder elegir Meter o Sacar antes de escanear

@@ -27,7 +27,10 @@
       </button>
     </div>
     <div class="toolbar">
-      <input id="catFiltro" type="search" placeholder="Buscar en el catálogo (nombre o código)…" autocomplete="off">
+      <label class="cat-buscar" for="catFiltro" aria-label="Buscar producto">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8"/></svg>
+        <input id="catFiltro" type="search" placeholder="Buscar producto (nombre o código)…" autocomplete="off">
+      </label>
       <button type="button" class="btn" id="catNuevo">+ Añadir</button>
     </div>
     <p class="muted cat-cuenta" id="catCuenta"></p>
@@ -256,6 +259,7 @@
     if (leido) return;
     leido = true;
     if (navigator.vibrate) navigator.vibrate(80);
+    window.sonarEscaneo && sonarEscaneo();
     pararCamara();
     $('#dlgEscaner').close();
     buscarCodigo(codigo);

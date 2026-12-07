@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
@@ -143,10 +143,6 @@
 
     <section id="view-ajustes" class="view">
       <div style="max-width:420px;margin:0 auto;display:flex;flex-direction:column;gap:10px">
-        <button type="button" class="acceso acceso-juegos" id="irJuegos">
-          <span class="acc-ic"><img src="icono-perro-192.png" alt=""></span>
-          🎮 Juegos<small>Toca para ver y jugar: 6 minijuegos del almacén con el perrito · Fácil, Normal y Difícil</small>
-        </button>
         <button type="button" class="btn ancho" id="btnTema">🎨 Apariencia</button>
         <button type="button" class="btn ancho danger" id="btnSalir">Salir</button>
       </div>
@@ -232,11 +228,11 @@
 <script src="almacen-layout.js?v=4"></script>
 <script src="mapa3d.js?v=6"></script>
 <script src="app.js?v=19"></script>
-<script src="catalogo.js?v=1"></script>
+<script src="catalogo.js?v=2"></script>
 <script src="cargarapida.js?v=6"></script>
 <script src="buscalista.js?v=2"></script>
 <script src="facturas.js?v=2"></script>
-<script src="escanear.js?v=3"></script>
+<script src="escanear.js?v=5"></script>
 <script>
   // Barra de abajo: ⚡ Carga como botón redondo del centro; Mapa y Catálogo se abren desde Inicio
   (function () {
@@ -262,19 +258,6 @@
     document.getElementById('irCatalogo').onclick = () => cat && cat.click();
     document.getElementById('irFacturas').onclick = () => window.abrirFacturas && abrirFacturas();
     document.getElementById('irMovimientos').onclick = () => showView('movimientos');
-    // 🎮 Juegos: se abren a pantalla completa encima de la app
-    document.getElementById('irJuegos').onclick = () => {
-      let capa = document.getElementById('capaJuegos');
-      if (!capa) {
-        capa = document.createElement('div'); capa.id = 'capaJuegos';
-        capa.innerHTML = '<iframe src="juegos.html?v=2" title="Juegos MT" allow="vibrate"></iframe>';
-        document.body.appendChild(capa);
-        window.addEventListener('message', e => {
-          if (e.data === 'cerrarJuegos' && e.source === capa.querySelector('iframe').contentWindow) capa.hidden = true;
-        });
-      }
-      capa.hidden = false;
-    };
     document.getElementById('irCargaLista').onclick = () => window.abrirCargaRapida && abrirCargaRapida();
   })();
 </script>

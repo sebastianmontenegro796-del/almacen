@@ -1,4 +1,4 @@
-:root{
+﻿:root{
   --bg:#f1f5f9; --card:#ffffff; --text:#0f172a; --muted:#64748b;
   --accent:#0369a1; --accent-soft:#e0f2fe; --border:#dbe3ec; --on-accent:#ffffff;
   --ok:#15803d; --ok-soft:#dcfce7; --warn:#c0392b; --warn-soft:#f8e0dd;
@@ -533,8 +533,25 @@ header.top .tabs button.btn-central svg.ico{width:30px;height:30px;fill:currentC
 .es-sacar #esAbrir,.es-sacar #esGuardar{background:var(--warn);border-color:var(--warn);color:#fff}
 .es-hecho.sale{border-left:4px solid var(--warn)}
 
-/* Juegos */
-.acceso-juegos .acc-ic img{width:100%;height:100%;border-radius:inherit;object-fit:cover}
-#capaJuegos{position:fixed;inset:0;z-index:1000;background:#111}
-#capaJuegos iframe{width:100%;height:100%;border:0;display:block}
-#view-ajustes .acceso-juegos{width:100%;margin-bottom:6px}
+/* Lupa del buscador del Catálogo */
+.cat-buscar{position:relative;flex:1;min-width:200px;display:flex;margin:0}
+.cat-buscar svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:22px;height:22px;fill:none;stroke:var(--accent);stroke-width:2.4;stroke-linecap:round;pointer-events:none}
+.cat-buscar input{flex:1;width:100%;padding-left:42px!important;font-size:1rem}
+/* Contar cajas seguidas */
+.es-rafaga-btn{margin:0 0 4px;background:var(--accent-soft);border-color:var(--accent);color:var(--text)}
+.es-rafaga-ayuda{font-size:.8rem;margin:0 0 12px}
+.es-raf-cam{background:var(--accent-soft);border:1px solid var(--accent);border-radius:12px;padding:10px 12px;margin:8px 0;text-align:center}
+.es-raf-total{font-size:1rem}
+.es-raf-total b{font-size:2.4rem;color:var(--accent);font-variant-numeric:tabular-nums}
+.es-raf-ult{font-size:.9rem;display:flex;flex-direction:column;gap:2px}
+.es-raf-ult.pum{animation:esPum .35s ease}
+@keyframes esPum{0%{transform:scale(1.12)}100%{transform:scale(1)}}
+.es-raf-items{display:flex;flex-direction:column;gap:10px;margin:8px 0 12px}
+.es-raf-it{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.es-raf-nom{font-size:1.02rem}
+.es-raf-in{display:flex;gap:6px}
+.es-raf-in input{flex:1;min-width:0}
+.es-raf-in .btn.on{background:var(--warn-soft);border-color:var(--warn)}
+.es-raf-it .es-nuevo{align-self:flex-start}
+.es-raf-pie{display:flex;justify-content:space-between;align-items:center}
+.es-raf-seguir{width:100%;margin-bottom:6px}
