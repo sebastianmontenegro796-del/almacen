@@ -517,8 +517,18 @@
   }
   const totalCajas = () => [...conteo.values()].reduce((s, it) => s + it.n, 0);
   const nombreItem = it => (it.info && it.info.producto && it.info.producto.nombre) || (it.elegido && it.elegido.nombre) || it.nombre || (it.info && it.info.catalogo) || '';
+  // Igual que claveCodigo() de api.php: de un código GS1-128 (producto + fecha + lote…)
+  // solo cuenta el producto, así las cajas de otro lote se juntan con las demás
+  function claveCodigo(cod) {
+    let c = String(cod).replace(/\s+/g, '').replace(/^\][A-Za-z][0-9A-Za-z]/, '').replace(/^\x1D+/, '').replace(/[()]/g, '');
+    const sin0 = g => g[0] === '0' ? g.slice(1) : g;
+    const m = c.length >= 16 && c.match(/^01(\d{14})/);
+    if (m) return sin0(m[1]);
+    if (/^\d{14}$/.test(c)) return sin0(c);
+    return c;
+  }
   function contar(codigo, aMano = false) {
-    const c = String(codigo).replace(/\s+/g, '');
+    const c = claveCodigo(codigo);
     if (!c) return;
     const ahora = Date.now();
     if (!aMano && ultimo.c === c && ahora - ultimo.t < PAUSA_MISMO) { ultimo.t = ahora; return; }
